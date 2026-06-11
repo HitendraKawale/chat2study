@@ -1,6 +1,6 @@
 [project]
 name = "chat2study-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "FastAPI backend for Chat2Study"
 requires-python = ">=3.11"
 dependencies = [

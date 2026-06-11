@@ -17,7 +17,7 @@ settings.validate_for_production()
 
 app = FastAPI(
     title=settings.project_name,
-    version="0.1.0",
+    version="0.2.0",
     docs_url=None if settings.is_production else "/docs",
     redoc_url=None if settings.is_production else "/redoc",
 )
