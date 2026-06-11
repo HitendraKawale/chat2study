@@ -39,7 +39,7 @@ The `IngestionWorkflow` in `apps/api/app/workflows/` executes a 10-node pipeline
 10. `build_result_payload` - Assemble response with all metadata
 
 **Database schema:**
-- `users` - Multi-user scaffolding (not yet implemented)
+- `users` - Registered users; chats/sources are scoped per user
 - `sources` - URLs with domain/type tracking
 - `chats` - Chat records with status and complexity_score
 - `artifacts` - S3 references (type, key, MIME, size)
@@ -48,9 +48,12 @@ The `IngestionWorkflow` in `apps/api/app/workflows/` executes a 10-node pipeline
 - `notes` - Study notes (markdown) and visual notes (JSON) per chat
 
 **API surface (FastAPI v1):**
-- Health & system: `/api/v1/health`, `/api/v1/providers`
+All routes except `/health`, `/health/ready`, `/auth/register`, and `/auth/login` require a
+`Authorization: Bearer <JWT>` header, and all chat data is scoped to the authenticated user.
+- Health & system: `/api/v1/health` (liveness), `/api/v1/health/ready` (DB + S3 readiness), `/api/v1/providers`
+- Auth: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
 - Chats: `POST /chats`, `GET /chats`
-- Ingestion: `POST /chats/{id}/ingest`, `GET /jobs/{id}`
+- Ingestion: `POST /chats/{id}/ingest` (async — returns 202 + job; poll `GET /jobs/{id}`)
 - Artifacts: `GET /chats/{id}/artifacts`, `GET /chats/{id}/artifacts/{id}/download`
 - Retrieval: `POST /chats/{id}/search`, `POST /chats/{id}/ask` (vector + LLM Q&A)
 - Notes: `GET /chats/{id}/notes`, `POST /chats/{id}/notes/generate`, `POST /chats/{id}/visual-notes/generate`
@@ -59,7 +62,8 @@ The `IngestionWorkflow` in `apps/api/app/workflows/` executes a 10-node pipeline
 **Provider factory pattern:**
 The `ProviderFactory` in `apps/api/app/services/providers.py` abstracts LangChain model selection:
 - Chat models: Ollama, OpenAI, Anthropic, Google (aliases: claude=anthropic, gemini=google)
-- Embedding models: Ollama, OpenAI, Google (default: ollama/nomic-embed-text)
+- Embedding models: Ollama, OpenAI, Google
+- Default provider for both chat and embeddings: **google (Gemini)** — `gemini-2.5-flash` / `models/gemini-embedding-001`; all providers have built-in default model names and fail fast with a clear error if the selected provider's API key is missing
 - Configuration via env vars: `DEFAULT_CHAT_PROVIDER`, `OPENAI_CHAT_MODEL`, `ANTHROPIC_CHAT_MODEL`, etc.
 
 **Web frontend:**
@@ -183,7 +187,7 @@ No tests defined yet; project is in phase 7 (frontend integration).
 - `apps/api/app/workflows/ingestion_graph.py` - LangGraph state machine (10 nodes, linear edges)
 - `apps/api/app/workflows/ingestion_state.py` - Typed state dict for workflow
 - `apps/api/app/workflows/ingestion_nodes.py` - Individual node implementations
-- `apps/api/app/services/job_runner.py` - Synchronous job runner (no async workers yet)
+- `apps/api/app/services/job_runner.py` - Job runner; `run_ingestion_job` is the background-task entrypoint with its own DB session
 
 **Capture & storage:**
 - `apps/api/app/services/capture/browser_capture.py` - Playwright-based page capture
@@ -209,9 +213,10 @@ No tests defined yet; project is in phase 7 (frontend integration).
 
 **Critical env vars:**
 ```env
-# Providers (default: ollama for both)
-DEFAULT_CHAT_PROVIDER=ollama|openai|anthropic|google
-DEFAULT_EMBEDDING_PROVIDER=ollama|openai|google
+# Providers (default: google for both)
+DEFAULT_CHAT_PROVIDER=google|openai|anthropic|ollama
+DEFAULT_EMBEDDING_PROVIDER=google|openai|ollama
+GOOGLE_API_KEY=...  # required for the default google provider
 OLLAMA_BASE_URL=http://localhost:11434
 OPENAI_CHAT_MODEL=gpt-4|gpt-3.5-turbo
 ANTHROPIC_CHAT_MODEL=claude-opus-4-1|claude-3.5-sonnet
@@ -266,6 +271,8 @@ ollama pull nomic-embed-text
 **Error handling:**
 - API routes catch specific exceptions (ValueError → 404, generic → 500)
 - Workflow nodes propagate exceptions; job runner catches and logs to Job.error_message
+- Unhandled exceptions are logged with traceback and returned as a generic 500 (no internal details leak)
+- Ingestion runs as a FastAPI BackgroundTask with its own DB session (`run_ingestion_job`); the route returns the queued job immediately
 - Web app handles 404 with notFound() and errors with error state UI
 
 **Type safety:**
@@ -315,4 +322,9 @@ ollama pull nomic-embed-text  # If missing
 - Citations in notes/answers
 - Production cloud deployment guide (structure is ready for ECS/S3/RDS/managed PostgreSQL)
 
-**Current phase:** Phase 7 (Frontend integration) – all core features functional locally, scaling for production pending.
+**Production notes:**
+- `APP_ENV=production` enables strict startup checks (rejects default `SECRET_KEY` / MinIO credentials) and disables `/docs`
+- CORS origins come from `CORS_ORIGINS` (comma-separated)
+- Retrieval embeds queries with the same provider the chat's chunks were indexed with, so switching `DEFAULT_EMBEDDING_PROVIDER` doesn't break existing chats (re-index via `POST /chats/{id}/index` to migrate)
+
+**Current phase:** Production hardening — auth enforced and per-user scoped, async ingestion, Gemini-first provider config.

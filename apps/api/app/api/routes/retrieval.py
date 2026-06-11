@@ -1,8 +1,8 @@
-from uuid import UUID
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_owned_chat
+from app.db.models import Chat
 from app.db.session import get_db
 from app.schemas.retrieval import (
     AskChatRequest,
@@ -19,18 +19,16 @@ router = APIRouter(prefix="/chats", tags=["retrieval"])
 
 @router.post("/{chat_id}/search", response_model=SearchChunksResponse)
 def search_chat(
-    chat_id: UUID,
     payload: SearchChunksRequest,
+    chat: Chat = Depends(get_owned_chat),
     db: Session = Depends(get_db),
 ) -> SearchChunksResponse:
     service = ChatRetrievalService(db)
 
     try:
-        result = service.search(chat_id, payload.query, payload.top_k)
+        result = service.search(chat.id, payload.query, payload.top_k)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     return SearchChunksResponse(
         chat_id=result["chat_id"],
@@ -42,20 +40,18 @@ def search_chat(
 
 @router.post("/{chat_id}/ask", response_model=AskChatResponse)
 def ask_chat(
-    chat_id: UUID,
     payload: AskChatRequest,
+    chat: Chat = Depends(get_owned_chat),
     db: Session = Depends(get_db),
 ) -> AskChatResponse:
     retrieval = ChatRetrievalService(db)
     qa = ChatQAService()
 
     try:
-        result = retrieval.search(chat_id, payload.question, payload.top_k)
+        result = retrieval.search(chat.id, payload.question, payload.top_k)
         answer = qa.answer(payload.question, result["matches"])
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     return AskChatResponse(
         chat_id=result["chat_id"],

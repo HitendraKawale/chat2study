@@ -40,6 +40,27 @@ def require_value(value: str | None, env_name: str) -> str:
     raise ProviderConfigError(f"Missing required configuration for {env_name}")
 
 
+_API_KEY_ENV_NAMES = {
+    "openai": "OPENAI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "google": "GOOGLE_API_KEY",
+}
+
+
+def require_api_key(provider: str) -> str:
+    key = {
+        "openai": settings.openai_api_key,
+        "anthropic": settings.anthropic_api_key,
+        "google": settings.google_api_key,
+    }.get(provider)
+    if key and key.strip():
+        return key.strip()
+    raise ProviderConfigError(
+        f"{_API_KEY_ENV_NAMES[provider]} is not set but the '{provider}' provider was selected. "
+        f"Set it in the environment or switch DEFAULT_CHAT_PROVIDER/DEFAULT_EMBEDDING_PROVIDER."
+    )
+
+
 class ProviderFactory:
     @staticmethod
     def default_chat_provider() -> str:
@@ -98,21 +119,21 @@ class ProviderFactory:
         if selected == "openai":
             return ChatOpenAI(
                 model=ProviderFactory.resolve_chat_model_name("openai"),
-                api_key=settings.openai_api_key,
+                api_key=require_api_key("openai"),
                 temperature=0,
             )
 
         if selected == "anthropic":
             return ChatAnthropic(
                 model=ProviderFactory.resolve_chat_model_name("anthropic"),
-                api_key=settings.anthropic_api_key,
+                api_key=require_api_key("anthropic"),
                 temperature=0,
             )
 
         if selected == "google":
             return ChatGoogleGenerativeAI(
                 model=ProviderFactory.resolve_chat_model_name("google"),
-                google_api_key=settings.google_api_key,
+                google_api_key=require_api_key("google"),
                 temperature=0,
             )
 
@@ -132,14 +153,14 @@ class ProviderFactory:
         if selected == "openai":
             return OpenAIEmbeddings(
                 model=ProviderFactory.resolve_embedding_model_name("openai"),
-                api_key=settings.openai_api_key,
+                api_key=require_api_key("openai"),
                 dimensions=settings.embedding_dimensions,
             )
 
         if selected == "google":
             return GoogleGenerativeAIEmbeddings(
                 model=ProviderFactory.resolve_embedding_model_name("google"),
-                google_api_key=settings.google_api_key,
+                google_api_key=require_api_key("google"),
                 output_dimensionality=settings.embedding_dimensions,
             )
 
@@ -159,6 +180,16 @@ class ProviderFactory:
         return {
             "default_chat_provider": ProviderFactory.default_chat_provider(),
             "default_embedding_provider": ProviderFactory.default_embedding_provider(),
+            "configured_providers": sorted(
+                provider
+                for provider, key in {
+                    "openai": settings.openai_api_key,
+                    "anthropic": settings.anthropic_api_key,
+                    "google": settings.google_api_key,
+                }.items()
+                if key and key.strip()
+            )
+            + ["ollama"],
             "supported_chat_providers": ["ollama", "openai", "anthropic", "google"],
             "supported_embedding_providers": ["ollama", "openai", "google"],
             "chat_models": {

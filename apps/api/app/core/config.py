@@ -5,10 +5,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
+INSECURE_SECRET_KEY = "change-me-in-production"
+
 
 class Settings(BaseSettings):
     project_name: str = Field(default="Chat2Study", alias="PROJECT_NAME")
-    app_env: str = Field(default="development", alias="NODE_ENV")
+    app_env: str = Field(default="development", alias="APP_ENV")
+    log_level: str = Field(default="INFO", alias="LOG_LEVEL")
 
     api_host: str = Field(default="0.0.0.0", alias="API_HOST")
     api_port: int = Field(default=8000, alias="API_PORT")
@@ -26,9 +29,9 @@ class Settings(BaseSettings):
     aws_default_region: str = Field(default="us-east-1", alias="AWS_DEFAULT_REGION")
     s3_force_path_style: bool = Field(default=True, alias="S3_FORCE_PATH_STYLE")
 
-    default_chat_provider: str = Field(default="ollama", alias="DEFAULT_CHAT_PROVIDER")
+    default_chat_provider: str = Field(default="google", alias="DEFAULT_CHAT_PROVIDER")
     default_embedding_provider: str = Field(
-        default="ollama",
+        default="google",
         alias="DEFAULT_EMBEDDING_PROVIDER",
     )
     openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
@@ -37,11 +40,20 @@ class Settings(BaseSettings):
 
     ollama_base_url: str = Field(default="http://localhost:11434", alias="OLLAMA_BASE_URL")
 
-    openai_chat_model: str | None = Field(default=None, alias="OPENAI_CHAT_MODEL")
-    openai_embedding_model: str | None = Field(default=None, alias="OPENAI_EMBEDDING_MODEL")
-    anthropic_chat_model: str | None = Field(default=None, alias="ANTHROPIC_CHAT_MODEL")
-    google_chat_model: str | None = Field(default=None, alias="GOOGLE_CHAT_MODEL")
-    google_embedding_model: str | None = Field(default=None, alias="GOOGLE_EMBEDDING_MODEL")
+    openai_chat_model: str = Field(default="gpt-4o-mini", alias="OPENAI_CHAT_MODEL")
+    openai_embedding_model: str = Field(
+        default="text-embedding-3-small",
+        alias="OPENAI_EMBEDDING_MODEL",
+    )
+    anthropic_chat_model: str = Field(
+        default="claude-sonnet-4-6",
+        alias="ANTHROPIC_CHAT_MODEL",
+    )
+    google_chat_model: str = Field(default="gemini-2.5-flash", alias="GOOGLE_CHAT_MODEL")
+    google_embedding_model: str = Field(
+        default="models/gemini-embedding-001",
+        alias="GOOGLE_EMBEDDING_MODEL",
+    )
     ollama_chat_model: str = Field(default="llama3.2:3b", alias="OLLAMA_CHAT_MODEL")
     ollama_embedding_model: str = Field(
         default="nomic-embed-text",
@@ -58,10 +70,10 @@ class Settings(BaseSettings):
         alias="LOCAL_ARTIFACT_STAGING_DIR",
     )
 
-    cors_origins: list[str] = [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ]
+    cors_origins: str = Field(
+        default="http://localhost:3000,http://127.0.0.1:3000",
+        alias="CORS_ORIGINS",
+    )
 
     model_config = SettingsConfigDict(
         env_file=REPO_ROOT / ".env",
@@ -76,9 +88,32 @@ class Settings(BaseSettings):
 
     notes_context_char_limit: int = Field(default=16000, alias="NOTES_CONTEXT_CHAR_LIMIT")
 
-    secret_key: str = Field(default="change-me-in-production", alias="SECRET_KEY")
+    secret_key: str = Field(default=INSECURE_SECRET_KEY, alias="SECRET_KEY")
     jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
     jwt_expire_days: int = Field(default=7, alias="JWT_EXPIRE_DAYS")
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() in {"production", "prod"}
+
+    def validate_for_production(self) -> None:
+        """Fail fast on configuration that must never reach production."""
+        if not self.is_production:
+            return
+        problems: list[str] = []
+        if self.secret_key == INSECURE_SECRET_KEY:
+            problems.append("SECRET_KEY must be set to a strong random value")
+        if self.s3_secret_key == "minioadmin":
+            problems.append("S3_SECRET_KEY must not use the default MinIO credentials")
+        if problems:
+            raise RuntimeError(
+                "Refusing to start in production with insecure configuration: "
+                + "; ".join(problems)
+            )
 
 
 settings = Settings()

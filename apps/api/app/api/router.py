@@ -22,4 +22,3 @@ api_router.include_router(artifacts_router, prefix="/api/v1")
 api_router.include_router(indexing_router, prefix="/api/v1")
 api_router.include_router(retrieval_router, prefix="/api/v1")
 api_router.include_router(notes_router, prefix="/api/v1")
-

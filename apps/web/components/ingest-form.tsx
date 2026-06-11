@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 
-import { createChat, runIngestion } from "@/lib/api";
+import { createChat, runIngestion, waitForJob } from "@/lib/api";
 
 type Stage = "idle" | "creating" | "ingesting" | "done";
 
@@ -39,7 +39,9 @@ export function IngestForm() {
       if (!created) throw new Error("Failed to create chat");
 
       setStage("ingesting");
-      await runIngestion(created.id);
+      const job = await runIngestion(created.id);
+      if (!job) throw new Error("Failed to start ingestion");
+      await waitForJob(job.id);
       setStage("done");
       router.push(`/chats/${created.id}`);
       router.refresh();

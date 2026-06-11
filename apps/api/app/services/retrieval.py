@@ -27,7 +27,13 @@ class ChatRetrievalService:
 
         final_top_k = top_k or settings.retrieval_top_k
 
-        embedding_provider = ProviderFactory.default_embedding_provider()
+        # Embed the query with the same provider the chat's chunks were indexed with;
+        # otherwise the query vector lives in a different embedding space and results
+        # are meaningless after a default-provider switch.
+        indexed = self.db.execute(
+            select(Chunk.embedding_provider).where(Chunk.chat_id == chat_id).limit(1)
+        ).first()
+        embedding_provider = indexed[0] if indexed else ProviderFactory.default_embedding_provider()
         embedding_model = ProviderFactory.get_embedding_model(embedding_provider)
         query_vector = embedding_model.embed_query(query)
 

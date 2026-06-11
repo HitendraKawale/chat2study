@@ -1,14 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ArtifactDownloadButton } from "@/components/artifact-download-button";
 import { GenerateNotesActions } from "@/components/generate-notes-actions";
 import { QAPanel } from "@/components/qa-panel";
 import { StudyNotesView } from "@/components/study-notes-view";
 import { VisualNotesGraph } from "@/components/visual-notes-graph";
-import { getArtifacts, getChatById, getNotes, getStudyNotesDownloadUrl } from "@/lib/api";
-
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+import { getArtifacts, getChatById, getNotes } from "@/lib/api";
 
 const STATUS_STYLES: Record<string, string> = {
   ready: "border-emerald-800 bg-emerald-950/50 text-emerald-300",
@@ -179,14 +177,10 @@ export default async function ChatDetailPage({
                             {formatBytes(artifact.size_bytes)}
                           </span>
                         </div>
-                        <a
-                          href={`${API_BASE_URL}/api/v1/chats/${chat.id}/artifacts/${artifact.id}/download`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-lg border border-slate-700 px-3 py-1 text-xs font-medium text-slate-200 transition hover:border-slate-500"
-                        >
-                          Download
-                        </a>
+                        <ArtifactDownloadButton
+                          chatId={chat.id}
+                          artifactId={artifact.id}
+                        />
                       </div>
                       <p className="mt-1.5 truncate text-xs text-slate-500">
                         {artifact.mime_type ?? "unknown"} · {artifact.storage_key}

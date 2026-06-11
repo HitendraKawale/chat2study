@@ -48,4 +48,3 @@ class IngestionWorkflow:
                 "job_id": job_id,
             }
         )
-

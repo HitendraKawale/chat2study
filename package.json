@@ -9,6 +9,7 @@
     "infra:ps": "docker compose ps",
     "web:dev": "pnpm --filter @chat2study/web dev",
     "web:build": "pnpm --filter @chat2study/web build",
-    "web:start": "pnpm --filter @chat2study/web start"
+    "web:start": "pnpm --filter @chat2study/web start",
+    "web:lint": "pnpm --filter @chat2study/web lint"
   }
 }

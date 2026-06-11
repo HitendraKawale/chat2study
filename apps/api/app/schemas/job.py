@@ -60,4 +60,3 @@ class IngestionWorkflowResponse(BaseModel):
 class IngestionRunResponse(BaseModel):
     job: JobResponse
     workflow: IngestionWorkflowResponse
-

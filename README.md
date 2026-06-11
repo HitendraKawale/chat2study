@@ -16,7 +16,7 @@ You give it a chat URL you are authorized to access. Chat2Study captures the pag
 
 ### Implemented
 
-- JWT-based auth (register, login, protected routes)
+- JWT-based auth (register, login, protected routes) with per-user chat scoping
 - Next.js 15 App Router frontend with nav, login/register pages
 - FastAPI backend with full REST API
 - PostgreSQL + pgvector persistence
@@ -30,14 +30,15 @@ You give it a chat URL you are authorized to access. Chat2Study captures the pag
 - Visual notes with dagre-layouted, draggable React Flow graph
 - GitHub Actions CI
 
+- Async ingestion (202 + job polling) with background execution
+
 ### Not yet implemented
 
-- Background worker deployment (Celery / queue-based async ingestion)
+- Distributed worker deployment (Celery / queue-based workers in `workers/`)
 - Browser extension ingestion
 - Shareable study pages
 - Citations in notes and Q&A answers
-- Per-user chat scoping (auth exists, data is currently global)
-- Production cloud deployment
+- Production cloud deployment guide
 
 ---
 
@@ -247,10 +248,12 @@ OLLAMA_BASE_URL=http://localhost:11434
 
 ```env
 PROJECT_NAME=Chat2Study
-NODE_ENV=development
-SECRET_KEY=            # JWT signing secret (required — generate a random hex string)
+APP_ENV=development    # set to "production" to enable strict config checks + disable /docs
+LOG_LEVEL=INFO
+SECRET_KEY=            # JWT signing secret (required in production — generate a random hex string)
 JWT_ALGORITHM=HS256
 JWT_EXPIRE_DAYS=7
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 ```
 
 ### Database
@@ -296,7 +299,7 @@ EMBEDDING_DIMENSIONS=768
 CHUNK_SIZE=1200
 CHUNK_OVERLAP=200
 RETRIEVAL_TOP_K=5
-NOTES_CONTEXT_CHAR_LIMIT=80000
+NOTES_CONTEXT_CHAR_LIMIT=16000
 ```
 
 ### Capture
@@ -342,8 +345,9 @@ GET  /api/v1/auth/me                                    → UserResponse
 ### System
 
 ```
-GET /api/v1/health
-GET /api/v1/providers
+GET /api/v1/health           liveness (public)
+GET /api/v1/health/ready     readiness — checks DB + object storage (public)
+GET /api/v1/providers        provider summary (auth required)
 ```
 
 ### Chats
@@ -357,15 +361,15 @@ GET  /api/v1/chats/{id}        get a single chat
 ### Ingestion / jobs
 
 ```
-POST /api/v1/chats/{id}/ingest    run the full ingestion pipeline
-GET  /api/v1/jobs/{id}            poll job status
+POST /api/v1/chats/{id}/ingest    queue ingestion (returns 202 + job immediately)
+GET  /api/v1/jobs/{id}            poll job status until completed/failed
 ```
 
 ### Artifacts
 
 ```
 GET /api/v1/chats/{id}/artifacts
-GET /api/v1/chats/{id}/artifacts/{artifact_id}/download
+GET /api/v1/chats/{id}/artifacts/{artifact_id}/download   → { "url": presigned S3 URL }
 ```
 
 ### Indexing / retrieval
@@ -413,11 +417,8 @@ JWT-based auth. Token is stored in a cookie and sent as a Bearer header on all A
 ## Build and quality checks
 
 ```bash
-# Web build
+# Web build (includes type checking)
 pnpm web:build
-
-# Web lint
-pnpm web:lint
 
 # API lint
 cd apps/api && uv run ruff check .
@@ -467,13 +468,15 @@ This app cannot be deployed as a single unit because Playwright requires a persi
 Environment variables to change for production:
 
 ```env
-NODE_ENV=production
+APP_ENV=production              # enables strict startup checks, disables /docs
 SECRET_KEY=<strong random secret>
 DATABASE_URL=<managed postgres URL>
 REDIS_URL=<upstash redis URL>
 S3_ENDPOINT=<r2 or s3 endpoint>
+S3_ACCESS_KEY=<real credentials>
+S3_SECRET_KEY=<real credentials>
 S3_FORCE_PATH_STYLE=false
-CORS_ORIGINS=["https://your-frontend-domain.com"]
+CORS_ORIGINS=https://your-frontend-domain.com
 ```
 
 ---
@@ -490,7 +493,7 @@ Some pages never reach `networkidle` (analytics, websockets). The capture waits 
 
 ### Switching embedding providers
 
-Vectors from different models are in different spaces and are not compatible. After changing `DEFAULT_EMBEDDING_PROVIDER`, re-index existing chats:
+Vectors from different models live in different spaces and are not compatible. Search and Q&A keep working after a provider switch because queries are embedded with the provider each chat was originally indexed with. To actually move a chat to the new provider, re-index it:
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/chats/CHAT_ID/index \

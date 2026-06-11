@@ -1,9 +1,9 @@
-from uuid import UUID
-
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_owned_chat
+from app.db.models import Chat
 from app.db.session import get_db
 from app.schemas.notes import (
     ChatNotesBundleResponse,
@@ -16,8 +16,8 @@ from app.services.notes import ChatNotesService
 router = APIRouter(prefix="/chats", tags=["notes"])
 
 
-def _build_bundle(service: ChatNotesService, chat_id: UUID) -> ChatNotesBundleResponse:
-    bundle = service.get_notes_bundle(chat_id)
+def _build_bundle(service: ChatNotesService, chat: Chat) -> ChatNotesBundleResponse:
+    bundle = service.get_notes_bundle(chat.id)
 
     study = bundle["study_notes"]
     visual = bundle["visual_notes"]
@@ -55,21 +55,25 @@ def _build_bundle(service: ChatNotesService, chat_id: UUID) -> ChatNotesBundleRe
 
 
 @router.get("/{chat_id}/notes", response_model=ChatNotesBundleResponse)
-def get_chat_notes(chat_id: UUID, db: Session = Depends(get_db)) -> ChatNotesBundleResponse:
+def get_chat_notes(
+    chat: Chat = Depends(get_owned_chat),
+    db: Session = Depends(get_db),
+) -> ChatNotesBundleResponse:
     service = ChatNotesService(db)
-    return _build_bundle(service, chat_id)
+    return _build_bundle(service, chat)
 
 
 @router.post("/{chat_id}/notes/generate", response_model=StudyNoteResponse)
-def generate_study_notes(chat_id: UUID, db: Session = Depends(get_db)) -> StudyNoteResponse:
+def generate_study_notes(
+    chat: Chat = Depends(get_owned_chat),
+    db: Session = Depends(get_db),
+) -> StudyNoteResponse:
     service = ChatNotesService(db)
 
     try:
-        note = service.generate_study_notes(chat_id)
+        note = service.generate_study_notes(chat.id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     return StudyNoteResponse(
         id=note.id,
@@ -84,15 +88,18 @@ def generate_study_notes(chat_id: UUID, db: Session = Depends(get_db)) -> StudyN
 
 
 @router.get("/{chat_id}/notes/download")
-def download_study_notes(chat_id: UUID, db: Session = Depends(get_db)) -> Response:
+def download_study_notes(
+    chat: Chat = Depends(get_owned_chat),
+    db: Session = Depends(get_db),
+) -> Response:
     service = ChatNotesService(db)
-    bundle = service.get_notes_bundle(chat_id)
+    bundle = service.get_notes_bundle(chat.id)
     study = bundle["study_notes"]
 
     if study is None or not study.content_md:
         raise HTTPException(status_code=404, detail="No study notes found for this chat")
 
-    filename = f"study-notes-{chat_id}.md"
+    filename = f"study-notes-{chat.id}.md"
     return Response(
         content=study.content_md,
         media_type="text/markdown",
@@ -101,15 +108,16 @@ def download_study_notes(chat_id: UUID, db: Session = Depends(get_db)) -> Respon
 
 
 @router.post("/{chat_id}/visual-notes/generate", response_model=VisualNoteResponse)
-def generate_visual_notes(chat_id: UUID, db: Session = Depends(get_db)) -> VisualNoteResponse:
+def generate_visual_notes(
+    chat: Chat = Depends(get_owned_chat),
+    db: Session = Depends(get_db),
+) -> VisualNoteResponse:
     service = ChatNotesService(db)
 
     try:
-        note = service.generate_visual_notes(chat_id)
+        note = service.generate_visual_notes(chat.id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     return VisualNoteResponse(
         id=note.id,

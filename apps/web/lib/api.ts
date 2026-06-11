@@ -3,7 +3,7 @@ import type {
   AskChatResponse,
   ChatNotesBundleResponse,
   ChatSummary,
-  IngestionRunResponse,
+  JobResponse,
   SearchChunksResponse,
   TokenResponse,
   UserResponse,
@@ -139,10 +139,40 @@ export async function createChat(payload: {
 }
 
 export async function runIngestion(chatId: string) {
-  return await apiFetch<IngestionRunResponse>(
-    `/api/v1/chats/${chatId}/ingest`,
-    { method: "POST" },
+  return await apiFetch<JobResponse>(`/api/v1/chats/${chatId}/ingest`, {
+    method: "POST",
+  });
+}
+
+export async function getJob(jobId: string) {
+  return await apiFetch<JobResponse>(`/api/v1/jobs/${jobId}`);
+}
+
+/** Poll a job until it completes or fails. Throws on failure or timeout. */
+export async function waitForJob(
+  jobId: string,
+  { intervalMs = 3000, timeoutMs = 5 * 60 * 1000 } = {},
+): Promise<JobResponse> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const job = await getJob(jobId);
+    if (job?.status === "completed") return job;
+    if (job?.status === "failed") {
+      throw new Error(job.error_message ?? "Ingestion failed");
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw new Error("Timed out waiting for ingestion to finish");
+}
+
+export async function getArtifactDownloadUrl(
+  chatId: string,
+  artifactId: string,
+) {
+  const result = await apiFetch<{ url: string }>(
+    `/api/v1/chats/${chatId}/artifacts/${artifactId}/download`,
   );
+  return result?.url ?? null;
 }
 
 export async function generateStudyNotes(chatId: string) {
