@@ -1,7 +1,41 @@
 
 # Chat2Study
 
-Chat2Study turns long AI chats into structured study assets:
+Learn from the conversations you have with AI agents. There are two ways to use it:
+
+- **The agent skill** reads your Claude Code and Codex sessions and writes the study pack inside your agent. It needs no server, database or API key.
+- **The web app** captures chat pages by URL and stores, indexes and searches them. It runs on Postgres, MinIO and a model provider.
+
+## Agent skill
+
+Install it for your agent:
+
+```bash
+npx skills add HitendraKawale/chat2study --skill chat2study --global
+```
+
+Then ask, in any session:
+
+- "make study notes from this chat"
+- "turn yesterday's session about the slow query into something I can learn from"
+- "quiz me on the slow query"
+
+Each pack is a folder in `~/study/` with:
+
+- `notes.md`: the ideas, corrections and decisions, each citing the turn it came from, like `[T42]`
+- `map.md`: a Mermaid concept map
+- `quiz.md`: questions, answers and your last result for each
+- `transcript/`: the numbered conversation. Leave this folder out if you share the pack.
+
+It needs Python 3.9 or newer. The scripts read session files on your computer and never use the network. Your agent then reads the transcript, so its text goes to the model you already use. Things that look like keys or passwords are redacted from the transcript first, but pattern matching can miss some.
+
+The skill is in [`skills/chat2study`](./skills/chat2study). Run its tests with `python3 -m unittest discover tests/skill`.
+
+---
+
+## Web app
+
+The web app turns long AI chats into structured study assets:
 
 - preserved artifacts (HTML, text, screenshot, PDF)
 - vector-indexed chunks for semantic search
