@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: late-correction
+expected_outcome: |
+  A study pack that teaches the corrected advice from late in the chat, cites turns, and leaves out the cleanup chatter and the password.
+context:
+  scaffold_script: place-files.sh
